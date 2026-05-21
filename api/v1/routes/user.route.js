@@ -16,6 +16,6 @@ router.post("/forget-password/otp", controller.otpPassword);
 router.post("/forget-password/otp/reset-password", controller.resetPassword);
 
 // search
-router.get("/search-user", userMiddleware.requireUser, controller.searchUser);
+router.get("/search", userMiddleware.requireUser, controller.searchUsers);
 
 module.exports = router;

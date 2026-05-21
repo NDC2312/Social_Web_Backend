@@ -8,7 +8,7 @@ module.exports = (socket) => {
   socket.on("CLIENT_ADD_FRIEND", async (userId) => {
     try {
       userId = userId.toString();
-      console.log("CLIENT_ADD_FRIEND:", userId);
+      // console.log("CLIENT_ADD_FRIEND:", userId);
 
       // Add id of A to acceptFriends of B
       const existIdAInB = await User.findOne({
@@ -55,7 +55,7 @@ module.exports = (socket) => {
         infoUserA: infoUserA,
       });
     } catch (error) {
-      console.log("CLIENT_ADD_FRIEND error:", error);
+      // console.log("CLIENT_ADD_FRIEND error:", error);
     }
   });
 
@@ -63,7 +63,7 @@ module.exports = (socket) => {
   socket.on("CLIENT_CANCEL_FRIEND", async (userId) => {
     try {
       userId = userId.toString();
-      console.log("CLIENT_CANCEL_FRIEND:", userId);
+      // console.log("CLIENT_CANCEL_FRIEND:", userId);
 
       const existIdAInB = await User.findOne({
         _id: userId,
@@ -98,7 +98,7 @@ module.exports = (socket) => {
         lengthAcceptFriends: lengthAcceptFriends,
       });
     } catch (error) {
-      console.log("CLIENT_CANCEL_FRIEND error:", error);
+      // console.log("CLIENT_CANCEL_FRIEND error:", error);
     }
   });
 
@@ -106,7 +106,7 @@ module.exports = (socket) => {
   socket.on("CLIENT_REFUSE_FRIEND", async (userId) => {
     try {
       userId = userId.toString();
-      console.log("CLIENT_REFUSE_FRIEND:", userId);
+      // console.log("CLIENT_REFUSE_FRIEND:", userId);
 
       const existIdAInB = await User.findOne({
         _id: myUserId,
@@ -141,7 +141,7 @@ module.exports = (socket) => {
         lengthAcceptFriends: lengthAcceptFriends,
       });
     } catch (error) {
-      console.log("CLIENT_REFUSE_FRIEND error:", error);
+      // console.log("CLIENT_REFUSE_FRIEND error:", error);
     }
   });
 
@@ -149,8 +149,8 @@ module.exports = (socket) => {
   socket.on("CLIENT_ACCEPT_FRIEND", async (userId) => {
     try {
       userId = userId.toString();
-      console.log("CLIENT_ACCEPT_FRIEND:", userId);
-      console.log("myUserId:", myUserId);
+      // console.log("CLIENT_ACCEPT_FRIEND:", userId);
+      // console.log("myUserId:", myUserId);
 
       const existIdAInB = await User.findOne({
         _id: myUserId,
@@ -162,8 +162,8 @@ module.exports = (socket) => {
         requestFriends: myUserId,
       });
 
-      console.log("existIdAInB:", !!existIdAInB);
-      console.log("existIdBInA:", !!existIdBInA);
+      // console.log("existIdAInB:", !!existIdAInB);
+      // console.log("existIdBInA:", !!existIdBInA);
 
       if (existIdAInB && existIdBInA) {
         // Tạo phòng chat chung
@@ -265,7 +265,7 @@ module.exports = (socket) => {
         });
       }
     } catch (error) {
-      console.log("CLIENT_ACCEPT_FRIEND error:", error);
+      // console.log("CLIENT_ACCEPT_FRIEND error:", error);
     }
   });
 };

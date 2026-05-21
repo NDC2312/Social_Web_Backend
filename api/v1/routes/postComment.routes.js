@@ -52,5 +52,37 @@ router.get(
   userMiddleware.requireUser,
   postCommentController.getCommentEditHistory,
 );
+router.patch(
+  "/like/:commentId",
+  userMiddleware.requireUser,
+  postCommentController.toggleLikeComment,
+);
 
+router.patch(
+  "/pin/:commentId",
+  userMiddleware.requireUser,
+  postCommentController.pinComment,
+);
+
+router.patch(
+  "/unpin/:commentId",
+  userMiddleware.requireUser,
+  postCommentController.unpinComment,
+);
+
+router.get(
+  "/replies/:commentId",
+  userMiddleware.requireUser,
+  postCommentController.getRepliesByComment,
+);
+router.patch(
+  "/allow/:postId",
+  userMiddleware.requireUser,
+  postCommentController.toggleAllowComments,
+);
+router.patch(
+  "/unhide/:commentId",
+  userMiddleware.requireUser,
+  postCommentController.unhideComment,
+);
 module.exports = router;

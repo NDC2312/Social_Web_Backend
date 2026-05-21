@@ -7,9 +7,10 @@ const routerApiVer1 = require("./api/v1/routes/index");
 
 const http = require("http");
 const { Server } = require("socket.io");
-
+const { connectRedis } = require("./config/redis");
 require("dotenv").config();
 db.connect();
+connectRedis();
 
 const app = express();
 const allowedOrigins = [
@@ -44,7 +45,8 @@ app.use(
 app.use(cookieParser());
 app.use(bodyParser.json());
 
-const port = process.env.PORT;
+const port = process.env.PORT || 5000;
+
 routerApiVer1(app);
 
 // SOCKET [IO]
@@ -62,7 +64,6 @@ global._io = io;
 const socketIO = require("./api/v1/sockets/index");
 socketIO();
 // END SOCKET
-
-server.listen(port, () => {
-  console.log(`App listen on port ${port}`);
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Server running on port ${port}`);
 });

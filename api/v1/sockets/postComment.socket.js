@@ -5,7 +5,7 @@ module.exports = (socket) => {
     const roomName = `post:${postId}`;
     socket.join(roomName);
 
-    console.log(`Socket ${socket.id} joined ${roomName}`);
+    // console.log(`Socket ${socket.id} joined ${roomName}`);
   });
 
   socket.on("CLIENT_LEAVE_POST_COMMENT", (postId) => {
@@ -14,6 +14,6 @@ module.exports = (socket) => {
     const roomName = `post:${postId}`;
     socket.leave(roomName);
 
-    console.log(`Socket ${socket.id} left ${roomName}`);
+    // console.log(`Socket ${socket.id} left ${roomName}`);
   });
 };

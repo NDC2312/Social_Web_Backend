@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Like = require("../models/postLike.model");
 const Post = require("../models/post.model");
-
+const User = require("../models/user.model");
 const { canViewPost } = require("../../../helpers/postVisibility.helper");
 
 // [POST] /api/v1/post/toggle-like/:postId
@@ -78,12 +78,16 @@ module.exports.toggleLike = async (req, res) => {
 };
 
 // [GET] /api/v1/post/likes/:postId
+// [GET] /api/v1/post/likes/:postId
 module.exports.getUsersLikedPost = async (req, res) => {
   try {
     const { postId } = req.params;
+
     const page = Math.max(Number(req.query.page) || 1, 1);
     const limit = Math.min(Math.max(Number(req.query.limit) || 10, 1), 50);
     const skip = (page - 1) * limit;
+
+    const search = (req.query.search || "").trim();
 
     if (!mongoose.Types.ObjectId.isValid(postId)) {
       return res.status(400).json({
@@ -116,9 +120,26 @@ module.exports.getUsersLikedPost = async (req, res) => {
       });
     }
 
-    const total = await Like.countDocuments({ post: postId });
+    const likeFilter = {
+      post: postId,
+    };
 
-    const likes = await Like.find({ post: postId })
+    if (search) {
+      const matchedUsers = await User.find({
+        $or: [
+          { fullName: { $regex: search, $options: "i" } },
+          { username: { $regex: search, $options: "i" } },
+        ],
+      }).select("_id");
+
+      likeFilter.user = {
+        $in: matchedUsers.map((user) => user._id),
+      };
+    }
+
+    const total = await Like.countDocuments(likeFilter);
+
+    const likes = await Like.find(likeFilter)
       .populate("user", "fullName username avatar isVerified")
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -141,6 +162,8 @@ module.exports.getUsersLikedPost = async (req, res) => {
         limit,
         total,
         totalPages: Math.ceil(total / limit),
+        hasMore: page < Math.ceil(total / limit),
+        search,
       },
     });
   } catch (error) {

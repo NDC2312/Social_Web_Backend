@@ -25,52 +25,40 @@ const {
 // [POST] /api/v1/post/create
 module.exports.createPost = async (req, res) => {
   try {
-    console.log("=== CREATE POST START ===");
+    // console.log("=== CREATE POST START ===");
 
     const user = req.user;
-    console.log("user:", user?._id);
+    // console.log("user:", user?._id);
 
     let {
       caption = "",
       location = "",
       mentions = [],
-      taggedUsers = [],
       allowComments = true,
       hideLikeCount = false,
+      hideShare = false,
       visibility = "public",
       allowedUsers = [],
     } = req.body;
-    console.log("req.body ban dau:", req.body);
+    // console.log("req.body ban dau:", req.body);
 
     caption = typeof caption === "string" ? caption.trim() : "";
     location = typeof location === "string" ? location.trim() : "";
 
     const files = req.files || [];
-    console.log("so file upload:", files.length);
+    // console.log("so file upload:", files.length);
 
     if (typeof mentions === "string") {
       try {
         mentions = JSON.parse(mentions);
       } catch (err) {
-        console.log("mentions parse loi");
+        // console.log("mentions parse loi");
         mentions = [];
       }
     }
-
-    if (typeof taggedUsers === "string") {
-      try {
-        taggedUsers = JSON.parse(taggedUsers);
-      } catch (err) {
-        console.log("taggedUsers parse loi");
-        taggedUsers = [];
-      }
-    }
-
     if (!Array.isArray(mentions)) mentions = [];
-    if (!Array.isArray(taggedUsers)) taggedUsers = [];
 
-    console.log("mentions sau parse:", mentions);
-    console.log("taggedUsers sau parse:", taggedUsers);
+    // console.log("mentions sau parse:", mentions);
     visibility = normalizeVisibility(visibility);
     allowedUsers = parseAllowedUsers(allowedUsers);
 
@@ -78,7 +66,7 @@ module.exports.createPost = async (req, res) => {
       allowedUsers = [];
     }
     if (!caption && files.length === 0) {
-      console.log("Khong co caption va khong co media");
+      // console.log("Khong co caption va khong co media");
       return res.status(400).json({
         code: 400,
         message: "Bài viết phải có caption hoặc ít nhất 1 media",
@@ -86,7 +74,7 @@ module.exports.createPost = async (req, res) => {
     }
 
     if (files.length > 10) {
-      console.log("Vuot qua 10 media");
+      // console.log("Vuot qua 10 media");
       return res.status(400).json({
         code: 400,
         message: "Một bài viết chỉ được tối đa 10 media",
@@ -96,11 +84,11 @@ module.exports.createPost = async (req, res) => {
     const uploadedMedia = [];
 
     for (const file of files) {
-      console.log("dang upload file:", file.originalname);
+      // console.log("dang upload file:", file.originalname);
 
       const result = await uploadStreamToCloudinary(file.buffer, "/posts");
 
-      console.log("upload cloudinary xong:", result);
+      // console.log("upload cloudinary xong:", result);
 
       uploadedMedia.push({
         url: result.url,
@@ -112,18 +100,8 @@ module.exports.createPost = async (req, res) => {
       });
     }
 
-    const normalizedTaggedUsers = taggedUsers
-      .filter((item) => item && item.user)
-      .map((item) => ({
-        user: item.user,
-        x: Number(item.x) || 0,
-        y: Number(item.y) || 0,
-      }));
-
-    console.log("normalizedTaggedUsers:", normalizedTaggedUsers);
-
     const hashtags = extractHashtags(caption);
-    console.log("hashtags:", hashtags);
+    // console.log("hashtags:", hashtags);
 
     const newPost = new Post({
       author: user._id,
@@ -132,30 +110,29 @@ module.exports.createPost = async (req, res) => {
       location,
       hashtags,
       mentions,
-      taggedUsers: normalizedTaggedUsers,
       allowComments: String(allowComments) === "false" ? false : true,
       hideLikeCount: String(hideLikeCount) === "true",
+      hideShare: String(hideShare) === "true",
       visibility,
       allowedUsers,
     });
+    // console.log("Du lieu truoc khi save:");
+    // console.log(JSON.stringify(newPost, null, 2));
 
-    console.log("Du lieu truoc khi save:");
-    console.log(JSON.stringify(newPost, null, 2));
-
-    console.log("OK - da chay toi truoc newPost.save()");
+    // console.log("OK - da chay toi truoc newPost.save()");
 
     await newPost.save();
-    console.log("OK - save thanh cong");
+    // console.log("OK - save thanh cong");
 
     await User.updateOne({ _id: user._id }, { $inc: { postsCount: 1 } });
     await updateLastAudienceSetting(user._id, visibility, allowedUsers);
-    console.log("OK - update postsCount thanh cong");
+    // console.log("OK - update postsCount thanh cong");
 
     const postDetail = await Post.findById(newPost._id)
       .populate("author", "fullName username avatar isVerified")
       .populate("allowedUsers", "fullName username avatar isVerified");
 
-    console.log("=== CREATE POST SUCCESS ===");
+    // console.log("=== CREATE POST SUCCESS ===");
 
     return res.status(201).json({
       code: 201,
@@ -403,10 +380,68 @@ module.exports.getFeedPosts = async (req, res) => {
     // 10. Sort theo score giảm dần
     scoredPosts.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
-      return new Date(b.createdAt) - new Date(a.createdAt);
+
+      const dateDiff = new Date(b.createdAt) - new Date(a.createdAt);
+      if (dateDiff !== 0) return dateDiff;
+
+      return b._id.toString().localeCompare(a._id.toString());
     });
 
-    const finalPostsSlice = scoredPosts.slice(0, limit);
+    const cursor = req.query.cursor || null;
+
+    let filteredByCursor = scoredPosts;
+    let decodedCursor = null;
+
+    if (cursor) {
+      try {
+        decodedCursor = JSON.parse(
+          Buffer.from(cursor, "base64").toString("utf8"),
+        );
+      } catch {
+        return res.status(400).json({
+          code: 400,
+          message: "Cursor không hợp lệ",
+        });
+      }
+    }
+
+    if (decodedCursor) {
+      filteredByCursor = scoredPosts.filter((post) => {
+        if (post.score < decodedCursor.score) return true;
+
+        if (post.score === decodedCursor.score) {
+          const postDate = new Date(post.createdAt).getTime();
+          const cursorDate = new Date(decodedCursor.createdAt).getTime();
+
+          if (postDate < cursorDate) return true;
+
+          if (postDate === cursorDate) {
+            return post._id.toString() < decodedCursor.id;
+          }
+        }
+
+        return false;
+      });
+    }
+
+    const finalPostsSlice = filteredByCursor.slice(0, limit);
+
+    let nextCursor = null;
+    let hasMore = false;
+
+    if (filteredByCursor.length > limit) {
+      hasMore = true;
+
+      const lastPost = finalPostsSlice[finalPostsSlice.length - 1];
+
+      nextCursor = Buffer.from(
+        JSON.stringify({
+          score: lastPost.score,
+          createdAt: lastPost.createdAt,
+          id: lastPost._id.toString(),
+        }),
+      ).toString("base64");
+    }
 
     const postIds = finalPostsSlice.map((post) => post._id);
 
@@ -427,9 +462,14 @@ module.exports.getFeedPosts = async (req, res) => {
       code: 200,
       message: "Lấy feed thành công",
       data: finalPosts,
+      pagination: {
+        limit,
+        hasMore,
+        nextCursor,
+      },
       meta: {
         totalFetched: scoredPosts.length,
-        returned: Math.min(limit, scoredPosts.length),
+        returned: finalPosts.length,
         userInterestHashtags,
       },
     });

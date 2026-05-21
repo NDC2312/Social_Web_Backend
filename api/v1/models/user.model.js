@@ -30,7 +30,7 @@ const userSchema = new mongoose.Schema(
     avatar: {
       type: String,
       default:
-        "https://res-console.cloudinary.com/dn2u3dcrh/thumbnails/v1/image/upload/v1751875520/c29jaWFsLWZiL3VzZXJzL2ltZ191c2VyX2RlZmF1bHRfZTBlNWNs/drilldown",
+        "https://res.cloudinary.com/dn2u3dcrh/image/upload/v1778744158/users/user_somhbs.png",
     },
 
     status: {
@@ -63,7 +63,7 @@ const userSchema = new mongoose.Schema(
     friendList: [
       {
         user_id: { type: mongoose.Schema.Types.ObjectId, ref: "user" },
-        room_chat_id: { type: mongoose.Schema.Types.ObjectId, ref: "roomChat" },
+        room_chat_id: { type: mongoose.Schema.Types.ObjectId, ref: "RoomChat" },
       },
     ],
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: "user" }],

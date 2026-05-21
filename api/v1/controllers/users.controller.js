@@ -1,5 +1,29 @@
 const User = require("../models/user.model");
 // const socketUser = require("../sockets/users.socket");
+const { redisClient } = require("../../../config/redis");
+
+// [GET] /api/v1/users/online-status/:userId
+module.exports.onlineStatus = async (req, res) => {
+  try {
+    const userId = req.params.userId;
+
+    const isOnline = await redisClient.sIsMember("online_users", userId);
+
+    return res.json({
+      code: 200,
+      userId,
+      statusOnline: isOnline ? "online" : "offline",
+      isOnline,
+    });
+  } catch (error) {
+    console.log("onlineStatus error:", error);
+
+    return res.status(500).json({
+      code: 500,
+      message: "Failed",
+    });
+  }
+};
 
 // [GET] api/v1/users/not-friend
 module.exports.not_friend = async (req, res) => {

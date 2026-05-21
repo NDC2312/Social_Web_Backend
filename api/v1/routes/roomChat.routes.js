@@ -9,7 +9,7 @@ router.post("/create", userMiddleware.requireUser, controller.create);
 router.post(
   "/get-or-create-friend",
   userMiddleware.requireUser,
-  controller.getOrCreateFriend
+  controller.getOrCreateFriend,
 );
 
 module.exports = router;
