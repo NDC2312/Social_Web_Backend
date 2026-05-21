@@ -51,17 +51,6 @@ const postSchema = new mongoose.Schema(
       },
     ],
 
-    taggedUsers: [
-      {
-        user: {
-          type: mongoose.Schema.Types.ObjectId,
-          ref: "user",
-        },
-        x: { type: Number, default: 0 },
-        y: { type: Number, default: 0 },
-      },
-    ],
-
     likesCount: {
       type: Number,
       default: 0,
@@ -89,7 +78,10 @@ const postSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-
+    hideShare: {
+      type: Boolean,
+      default: false,
+    },
     status: {
       type: String,
       enum: ["active", "hidden", "deleted"],

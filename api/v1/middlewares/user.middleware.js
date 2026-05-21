@@ -7,10 +7,14 @@ module.exports.requireUser = async (req, res, next) => {
       return res.status(401).json({ message: "Không có token!" });
     }
     const tokenUser = authHeader.split(" ")[1];
+    // console.log("TOKEN:", tokenUser);
+
     const user = await User.findOne({
       tokenUser: tokenUser,
       deleted: false,
     }).select("-password");
+
+    // console.log("USER:", user);
     if (!user) {
       return res.status(401).json({
         code: 401,

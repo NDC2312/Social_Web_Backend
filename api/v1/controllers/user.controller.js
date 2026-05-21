@@ -10,35 +10,96 @@ module.exports.index = async (req, res) => {
   }
 };
 
+function removeVietnameseTones(str = "") {
+  return str
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D");
+}
+
+function normalizeUsername(str = "") {
+  return removeVietnameseTones(str)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9_]/g, "");
+}
+
+async function generateUniqueUsername(fullName, email) {
+  let base = normalizeUsername(fullName);
+
+  if (!base) {
+    base = normalizeUsername(email?.split("@")[0]);
+  }
+
+  if (!base) {
+    base = "user";
+  }
+
+  let username = base;
+
+  while (await User.exists({ username })) {
+    const randomNumber = Math.floor(1000 + Math.random() * 9000);
+    username = `${base}${randomNumber}`;
+  }
+
+  return username;
+}
+
 // [POST] api/v1/user/register
 module.exports.register = async (req, res) => {
   try {
-    const email = req.body.email;
+    const email = req.body.email?.trim().toLowerCase();
     const password = md5(req.body.password);
 
     const user = await User.findOne({
       email: email,
       deleted: false,
     });
+
     if (user) {
-      res.json({
+      return res.json({
         code: 400,
         message: "Email này đã tồn tại!",
       });
-    } else {
-      const newUser = new User({
-        ...req.body,
-        password: password,
-      });
-      await newUser.save();
-      res.json({
-        code: 200,
-        message: "Tạo tài khoản thành công!",
-        user: newUser,
-      });
     }
+
+    let username;
+
+    if (req.body.username) {
+      username = normalizeUsername(req.body.username);
+
+      const usernameExists = await User.findOne({
+        username,
+        deleted: false,
+      });
+
+      if (usernameExists) {
+        return res.json({
+          code: 400,
+          message: "Username này đã tồn tại!",
+        });
+      }
+    } else {
+      username = await generateUniqueUsername(req.body.fullName, email);
+    }
+
+    const newUser = new User({
+      ...req.body,
+      email,
+      username,
+      password,
+    });
+
+    await newUser.save();
+
+    return res.json({
+      code: 200,
+      message: "Tạo tài khoản thành công!",
+      user: newUser,
+    });
   } catch (error) {
-    res.json({
+    return res.json({
       code: 400,
       message: error.message,
     });
@@ -173,14 +234,14 @@ module.exports.resetPassword = async (req, res) => {
       });
       return;
     }
-    console.log(user);
+    // console.log(user);
     await User.updateOne(
       {
         tokenUser: tokenUser,
       },
       {
         password: md5(password),
-      }
+      },
     );
     res.json({
       code: 200,
@@ -194,39 +255,42 @@ module.exports.resetPassword = async (req, res) => {
   }
 };
 
-// [GET] api/v1/user/searchUser
-module.exports.searchUser = async (req, res) => {
+// [GET] /api/v1/user/search?q=nam
+module.exports.searchUsers = async (req, res) => {
   try {
-    const keyword = req.query.keyword?.trim() || "";
+    const currentUserId = req.user._id;
+    const keyword = (req.query.q || "").trim();
 
-    let user = await User.findById(req.user._id)
-      .populate({
-        path: "friendList.user_id",
-        match: keyword
-          ? {
-              fullName: { $regex: keyword, $options: "i" },
-              deleted: false,
-            }
-          : { deleted: false },
-        select: "_id avatar fullName",
-      })
-      .lean();
+    if (!keyword) {
+      return res.status(200).json({
+        code: 200,
+        message: "Tìm kiếm người dùng thành công",
+        data: [],
+      });
+    }
 
-    const friends = user.friendList
-      .filter((f) => f.user_id !== null)
-      .map((f) => ({
-        roomChatId: f.room_chat_id,
-        user: f.user_id,
-      }));
+    const users = await User.find({
+      _id: { $ne: currentUserId },
+      deleted: false,
+      $or: [
+        { username: { $regex: keyword, $options: "i" } },
+        { fullName: { $regex: keyword, $options: "i" } },
+      ],
+    })
+      .select("_id fullName username avatar isVerified")
+      .limit(20);
 
-    res.json({
+    return res.status(200).json({
       code: 200,
-      friends,
+      message: "Tìm kiếm người dùng thành công",
+      data: users,
     });
   } catch (error) {
-    res.json({
-      code: 400,
-      message: error.message,
+    console.error("searchUsers error:", error);
+    return res.status(500).json({
+      code: 500,
+      message: "Lỗi server",
+      error: error.message,
     });
   }
 };

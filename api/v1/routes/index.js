@@ -15,6 +15,12 @@ const PostSave = require("./postSave.routes");
 const Chat = require("./chat.routes");
 const RoomChat = require("./roomChat.routes");
 
+// [PROFILE]
+const Profile = require("./profile.route");
+
+// [NOTIFICATION]
+const notificationRoute = require("./notification.route");
+const friendRoute = require("./friend.route");
 module.exports = (app) => {
   const version = "/api/v1";
   app.use(version + "/user", User);
@@ -28,4 +34,7 @@ module.exports = (app) => {
   app.use(version + "/post/save", PostSave);
   app.use(version + "/chat", Chat);
   app.use(version + "/room-chat", RoomChat);
+  app.use(version + "/profile", Profile);
+  app.use(version + "/notifications", notificationRoute);
+  app.use(version + "/friends", friendRoute);
 };

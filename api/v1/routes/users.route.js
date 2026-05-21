@@ -12,4 +12,10 @@ router.get("/friends", userMiddleware.requireUser, controller.friends);
 
 router.get("/request", userMiddleware.requireUser, controller.request);
 
+router.get(
+  "/online-status/:userId",
+  userMiddleware.requireUser,
+  controller.onlineStatus,
+);
+
 module.exports = router;

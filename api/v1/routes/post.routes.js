@@ -10,7 +10,7 @@ const controller = require("../controllers/post.controller.js");
 router.post(
   "/create",
   userMiddleware.requireUser,
-  upload.array("images", 20),
+  upload.array("images", 10),
   controller.createPost,
 );
 

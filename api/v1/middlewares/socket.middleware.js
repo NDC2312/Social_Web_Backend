@@ -1,28 +1,36 @@
 const User = require("../models/user.model");
 
 module.exports = () => {
-  _io.use(async (socket, next) => {
+  global._io.use(async (socket, next) => {
     try {
-      console.log("=== SOCKET MIDDLEWARE ===");
-      console.log("auth:", socket.handshake.auth);
-      console.log("headers origin:", socket.handshake.headers.origin);
+      const authHeader = socket.handshake.headers?.authorization;
+      const bearerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.split(" ")[1]
+        : null;
 
-      const tokenUser = socket.handshake.auth?.tokenUser;
-
+      const tokenUser =
+        socket.handshake.auth?.tokenUser ||
+        socket.handshake.query?.tokenUser ||
+        socket.handshake.headers?.tokenuser ||
+        bearerToken;
       if (!tokenUser) {
-        return next(new Error("NO_TOKEN")); // PHẢI next
+        return next(new Error("NO_TOKEN"));
       }
 
-      const user = await User.findOne({ tokenUser });
+      const user = await User.findOne({
+        tokenUser,
+        deleted: false,
+        status: "active",
+      });
 
       if (!user) {
-        return next(new Error("USER_NOT_FOUND")); // PHẢI next
+        return next(new Error("USER_NOT_FOUND"));
       }
 
       socket.user = user;
-      next(); //
-    } catch (err) {
-      next(err);
+      next();
+    } catch (error) {
+      next(new Error("AUTH_SOCKET_FAILED"));
     }
   });
 };
