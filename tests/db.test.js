@@ -9,7 +9,7 @@ describe("Database connection", () => {
   });
 
   test("should connect to MongoDB successfully", async () => {
-    process.env.MONGO_URI = "mongodb://127.0.0.1:27017/social_test";
+    process.env.MONGO_URL = "mongodb://127.0.0.1:27017/social_test";
 
     await expect(db.connect()).resolves.toBeUndefined();
     expect(mongoose.connection.readyState).toBe(1);
