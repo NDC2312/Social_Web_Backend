@@ -1,3 +1,4 @@
+require("dotenv").config({ override: true });
 const express = require("express");
 const db = require("./config/db");
 const cors = require("cors");
@@ -8,7 +9,6 @@ const routerApiVer1 = require("./api/v1/routes/index");
 const http = require("http");
 const { Server } = require("socket.io");
 const { connectRedis } = require("./config/redis");
-require("dotenv").config();
 db.connect();
 connectRedis();
 

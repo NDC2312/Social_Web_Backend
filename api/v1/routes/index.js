@@ -1,7 +1,7 @@
 const User = require("./user.route");
-const Users = require("./users.route");
 const SliderMenu = require("./sliderMenu.routes");
 const Account = require("./account.routes");
+const Search = require("./search.route");
 
 // [STORY]
 const Story = require("./story.routes");
@@ -24,17 +24,17 @@ const friendRoute = require("./friend.route");
 module.exports = (app) => {
   const version = "/api/v1";
   app.use(version + "/user", User);
-  app.use(version + "/users", Users);
-  app.use(version + "/slider-menu", SliderMenu);
-  app.use(version + "/account", Account);
-  app.use(version + "/story", Story);
+  app.use(version + "/search", Search);
+  // app.use(version + "/slider-menu", SliderMenu);
+  // app.use(version + "/account", Account);
+  // app.use(version + "/story", Story);
   app.use(version + "/post", Post);
-  app.use(version + "/post", PostLike);
-  app.use(version + "/post/comment", PostComment);
-  app.use(version + "/post/save", PostSave);
-  app.use(version + "/chat", Chat);
+  // app.use(version + "/post", PostLike);
+  // app.use(version + "/post/comment", PostComment);
+  // app.use(version + "/post/save", PostSave);
   app.use(version + "/room-chat", RoomChat);
+  app.use(version + "/chat", Chat);
   app.use(version + "/profile", Profile);
-  app.use(version + "/notifications", notificationRoute);
+  // app.use(version + "/notifications", notificationRoute);
   app.use(version + "/friends", friendRoute);
 };

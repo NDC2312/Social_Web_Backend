@@ -21,16 +21,170 @@ const {
   attachSourceType,
   getUserInterestHashtags,
 } = require("../../../helpers/postScore.helper");
+const VALID_POST_TYPES = [
+  "normal",
+  "project",
+  "question",
+  "knowledge",
+  "learning",
+  "collaboration",
+  "achievement",
+];
 
+const VALID_CATEGORIES = [
+  "technology",
+  "finance_banking",
+  "marketing",
+  "design",
+  "business",
+  "language",
+  "education",
+  "science",
+  "startup",
+  "art",
+  "music",
+  "health",
+  "other",
+];
+
+function parseJsonObject(value) {
+  if (!value) return undefined;
+
+  if (typeof value === "object") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+
+  return undefined;
+}
+
+function normalizePostType(postType) {
+  if (!VALID_POST_TYPES.includes(postType)) {
+    return "normal";
+  }
+
+  return postType;
+}
+
+function normalizeCategory(category) {
+  if (!VALID_CATEGORIES.includes(category)) {
+    return "other";
+  }
+
+  return category;
+}
+
+function getPostTypeData(
+  postType,
+  { project, question, learning, collaboration },
+) {
+  return {
+    project: postType === "project" ? project : undefined,
+    question: postType === "question" ? question : undefined,
+    learning: postType === "learning" ? learning : undefined,
+    collaboration: postType === "collaboration" ? collaboration : undefined,
+  };
+}
+
+function hasSpecialPostContent(
+  postType,
+  { project, question, learning, collaboration },
+) {
+  return (
+    (postType === "project" && project?.projectName) ||
+    (postType === "question" && question?.title) ||
+    (postType === "learning" && learning?.title) ||
+    (postType === "collaboration" && collaboration?.title)
+  );
+}
+
+function validateSpecialPostData(
+  postType,
+  { project, question, learning, collaboration },
+) {
+  if (postType === "project" && !project?.projectName) {
+    return "Tên dự án là bắt buộc";
+  }
+
+  if (postType === "question" && !question?.title) {
+    return "Tiêu đề câu hỏi là bắt buộc";
+  }
+
+  if (postType === "learning" && !learning?.title) {
+    return "Tiêu đề học tập là bắt buộc";
+  }
+
+  if (postType === "collaboration" && !collaboration?.title) {
+    return "Tiêu đề tìm cộng sự là bắt buộc";
+  }
+
+  return null;
+}
+const parseObjectIdArray = (value) => {
+  if (!value) return [];
+
+  let result = [];
+
+  if (Array.isArray(value)) {
+    value.forEach((item) => {
+      if (!item) return;
+
+      if (typeof item === "string") {
+        try {
+          const parsed = JSON.parse(item);
+
+          if (Array.isArray(parsed)) {
+            result.push(...parsed);
+          } else {
+            result.push(parsed);
+          }
+        } catch {
+          result.push(item);
+        }
+
+        return;
+      }
+
+      result.push(item);
+    });
+  } else if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+
+      if (Array.isArray(parsed)) {
+        result = parsed;
+      } else {
+        result = [parsed];
+      }
+    } catch {
+      result = value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
+    }
+  } else {
+    result = [value];
+  }
+
+  return result
+    .map((item) => item?.toString?.() || item)
+    .filter((id) => mongoose.Types.ObjectId.isValid(id));
+};
 // [POST] /api/v1/post/create
 module.exports.createPost = async (req, res) => {
   try {
-    // console.log("=== CREATE POST START ===");
-
     const user = req.user;
-    // console.log("user:", user?._id);
 
     let {
+      postType = "normal",
+      category = "other",
       caption = "",
       location = "",
       mentions = [],
@@ -39,42 +193,60 @@ module.exports.createPost = async (req, res) => {
       hideShare = false,
       visibility = "public",
       allowedUsers = [],
+      project,
+      question,
+      learning,
+      collaboration,
     } = req.body;
-    // console.log("req.body ban dau:", req.body);
+
+    postType = normalizePostType(postType);
+    category = normalizeCategory(category);
 
     caption = typeof caption === "string" ? caption.trim() : "";
     location = typeof location === "string" ? location.trim() : "";
 
     const files = req.files || [];
-    // console.log("so file upload:", files.length);
 
-    if (typeof mentions === "string") {
-      try {
-        mentions = JSON.parse(mentions);
-      } catch (err) {
-        // console.log("mentions parse loi");
-        mentions = [];
-      }
+    mentions = parseObjectIdArray(mentions);
+
+    project = parseJsonObject(project);
+    question = parseJsonObject(question);
+    learning = parseJsonObject(learning);
+    collaboration = parseJsonObject(collaboration);
+
+    const specialData = {
+      project,
+      question,
+      learning,
+      collaboration,
+    };
+
+    const validationMessage = validateSpecialPostData(postType, specialData);
+
+    if (validationMessage) {
+      return res.status(400).json({
+        code: 400,
+        message: validationMessage,
+      });
     }
-    if (!Array.isArray(mentions)) mentions = [];
 
-    // console.log("mentions sau parse:", mentions);
     visibility = normalizeVisibility(visibility);
     allowedUsers = parseAllowedUsers(allowedUsers);
 
     if (visibility !== "custom") {
       allowedUsers = [];
     }
-    if (!caption && files.length === 0) {
-      // console.log("Khong co caption va khong co media");
+
+    const hasSpecialContent = hasSpecialPostContent(postType, specialData);
+
+    if (!caption && files.length === 0 && !hasSpecialContent) {
       return res.status(400).json({
         code: 400,
-        message: "Bài viết phải có caption hoặc ít nhất 1 media",
+        message: "Bài viết phải có nội dung hoặc ít nhất 1 media",
       });
     }
 
     if (files.length > 10) {
-      // console.log("Vuot qua 10 media");
       return res.status(400).json({
         code: 400,
         message: "Một bài viết chỉ được tối đa 10 media",
@@ -84,11 +256,7 @@ module.exports.createPost = async (req, res) => {
     const uploadedMedia = [];
 
     for (const file of files) {
-      // console.log("dang upload file:", file.originalname);
-
       const result = await uploadStreamToCloudinary(file.buffer, "/posts");
-
-      // console.log("upload cloudinary xong:", result);
 
       uploadedMedia.push({
         url: result.url,
@@ -101,38 +269,39 @@ module.exports.createPost = async (req, res) => {
     }
 
     const hashtags = extractHashtags(caption);
-    // console.log("hashtags:", hashtags);
+
+    const typeData = getPostTypeData(postType, specialData);
 
     const newPost = new Post({
       author: user._id,
+      postType,
+      category,
       caption,
       media: uploadedMedia,
       location,
       hashtags,
       mentions,
+      project: typeData.project,
+      question: typeData.question,
+      learning: typeData.learning,
+      collaboration: typeData.collaboration,
       allowComments: String(allowComments) === "false" ? false : true,
       hideLikeCount: String(hideLikeCount) === "true",
       hideShare: String(hideShare) === "true",
       visibility,
       allowedUsers,
     });
-    // console.log("Du lieu truoc khi save:");
-    // console.log(JSON.stringify(newPost, null, 2));
-
-    // console.log("OK - da chay toi truoc newPost.save()");
 
     await newPost.save();
-    // console.log("OK - save thanh cong");
 
     await User.updateOne({ _id: user._id }, { $inc: { postsCount: 1 } });
+
     await updateLastAudienceSetting(user._id, visibility, allowedUsers);
-    // console.log("OK - update postsCount thanh cong");
 
     const postDetail = await Post.findById(newPost._id)
       .populate("author", "fullName username avatar isVerified")
+      .populate("mentions", "fullName username avatar isVerified")
       .populate("allowedUsers", "fullName username avatar isVerified");
-
-    // console.log("=== CREATE POST SUCCESS ===");
 
     return res.status(201).json({
       code: 201,
@@ -141,6 +310,7 @@ module.exports.createPost = async (req, res) => {
     });
   } catch (error) {
     console.error("createPost error:", error);
+
     return res.status(500).json({
       code: 500,
       message: "Lỗi server",
@@ -156,15 +326,29 @@ module.exports.editPost = async (req, res) => {
     const postId = req.params.id;
 
     let {
+      postType,
+      category,
       caption,
       location,
       mentions,
-      taggedUsers,
       allowComments,
       hideLikeCount,
+      hideShare,
       visibility,
       allowedUsers,
+      keepMediaIds,
+      project,
+      question,
+      learning,
+      collaboration,
     } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({
+        code: 400,
+        message: "ID bài viết không hợp lệ",
+      });
+    }
 
     const post = await Post.findOne({
       _id: postId,
@@ -184,19 +368,16 @@ module.exports.editPost = async (req, res) => {
         message: "Bạn không có quyền sửa bài viết này",
       });
     }
-    let parsedAllowedUsers;
-    let normalizedNewVisibility;
 
-    if (visibility !== undefined) {
-      normalizedNewVisibility = normalizeVisibility(visibility);
-      updateData.visibility = normalizedNewVisibility;
-    }
-
-    if (allowedUsers !== undefined) {
-      parsedAllowedUsers = parseAllowedUsers(allowedUsers);
-      updateData.allowedUsers = parsedAllowedUsers;
-    }
     const updateData = {};
+
+    if (postType !== undefined) {
+      updateData.postType = normalizePostType(postType);
+    }
+
+    if (category !== undefined) {
+      updateData.category = normalizeCategory(category);
+    }
 
     if (caption !== undefined) {
       caption = typeof caption === "string" ? caption.trim() : "";
@@ -206,15 +387,6 @@ module.exports.editPost = async (req, res) => {
 
     if (location !== undefined) {
       updateData.location = typeof location === "string" ? location.trim() : "";
-    }
-
-    if (allowComments !== undefined) {
-      updateData.allowComments =
-        String(allowComments) === "false" ? false : true;
-    }
-
-    if (hideLikeCount !== undefined) {
-      updateData.hideLikeCount = String(hideLikeCount) === "true";
     }
 
     if (mentions !== undefined) {
@@ -229,25 +401,141 @@ module.exports.editPost = async (req, res) => {
       updateData.mentions = Array.isArray(mentions) ? mentions : [];
     }
 
-    if (taggedUsers !== undefined) {
-      if (typeof taggedUsers === "string") {
+    if (visibility !== undefined) {
+      updateData.visibility = normalizeVisibility(visibility);
+    }
+
+    if (allowedUsers !== undefined) {
+      updateData.allowedUsers = parseAllowedUsers(allowedUsers);
+    }
+
+    if (allowComments !== undefined) {
+      updateData.allowComments =
+        String(allowComments) === "false" ? false : true;
+    }
+
+    if (hideLikeCount !== undefined) {
+      updateData.hideLikeCount = String(hideLikeCount) === "true";
+    }
+
+    if (hideShare !== undefined) {
+      updateData.hideShare = String(hideShare) === "true";
+    }
+
+    const finalPostType =
+      updateData.postType !== undefined ? updateData.postType : post.postType;
+
+    if (project !== undefined) {
+      updateData.project = parseJsonObject(project);
+    }
+
+    if (question !== undefined) {
+      updateData.question = parseJsonObject(question);
+    }
+
+    if (learning !== undefined) {
+      updateData.learning = parseJsonObject(learning);
+    }
+
+    if (collaboration !== undefined) {
+      updateData.collaboration = parseJsonObject(collaboration);
+    }
+
+    const finalSpecialData = {
+      project:
+        updateData.project !== undefined ? updateData.project : post.project,
+      question:
+        updateData.question !== undefined ? updateData.question : post.question,
+      learning:
+        updateData.learning !== undefined ? updateData.learning : post.learning,
+      collaboration:
+        updateData.collaboration !== undefined
+          ? updateData.collaboration
+          : post.collaboration,
+    };
+
+    const validationMessage = validateSpecialPostData(
+      finalPostType,
+      finalSpecialData,
+    );
+
+    if (validationMessage) {
+      return res.status(400).json({
+        code: 400,
+        message: validationMessage,
+      });
+    }
+
+    // Nếu đổi loại bài thì xóa dữ liệu loại cũ để tránh rác DB
+    if (postType !== undefined) {
+      if (finalPostType !== "project") {
+        updateData.project = undefined;
+      }
+
+      if (finalPostType !== "question") {
+        updateData.question = undefined;
+      }
+
+      if (finalPostType !== "learning") {
+        updateData.learning = undefined;
+      }
+
+      if (finalPostType !== "collaboration") {
+        updateData.collaboration = undefined;
+      }
+    }
+
+    // =======================
+    // EDIT MEDIA
+    // =======================
+    const files = req.files || [];
+
+    if (keepMediaIds !== undefined || files.length > 0) {
+      if (typeof keepMediaIds === "string") {
         try {
-          taggedUsers = JSON.parse(taggedUsers);
+          keepMediaIds = JSON.parse(keepMediaIds);
         } catch {
-          taggedUsers = [];
+          keepMediaIds = [];
         }
       }
 
-      updateData.taggedUsers = Array.isArray(taggedUsers)
-        ? taggedUsers
-            .filter((item) => item && item.user)
-            .map((item) => ({
-              user: item.user,
-              x: Number(item.x) || 0,
-              y: Number(item.y) || 0,
-            }))
-        : [];
+      if (!Array.isArray(keepMediaIds)) {
+        keepMediaIds = [];
+      }
+
+      const keepSet = new Set(keepMediaIds.map((id) => id.toString()));
+
+      const keptMedia = (post.media || []).filter((media) =>
+        keepSet.has(media._id.toString()),
+      );
+
+      const uploadedMedia = [];
+
+      for (const file of files) {
+        const result = await uploadStreamToCloudinary(file.buffer, "/posts");
+
+        uploadedMedia.push({
+          url: result.url,
+          public_id: result.public_id,
+          type: file.mimetype.startsWith("video/") ? "video" : "image",
+          thumbnail: "",
+          width: 0,
+          height: 0,
+        });
+      }
+
+      const finalMedia = [...keptMedia, ...uploadedMedia];
+
+      if (finalMedia.length > 10) {
+        return res.status(400).json({
+          code: 400,
+          message: "Một bài viết chỉ được tối đa 10 media",
+        });
+      }
+
+      updateData.media = finalMedia;
     }
+
     const finalVisibility =
       updateData.visibility !== undefined
         ? updateData.visibility
@@ -258,14 +546,36 @@ module.exports.editPost = async (req, res) => {
     } else if (updateData.allowedUsers === undefined) {
       updateData.allowedUsers = post.allowedUsers || [];
     }
+
+    const finalCaption =
+      updateData.caption !== undefined ? updateData.caption : post.caption;
+
+    const finalMedia =
+      updateData.media !== undefined ? updateData.media : post.media || [];
+
+    const finalHasSpecialContent = hasSpecialPostContent(
+      finalPostType,
+      finalSpecialData,
+    );
+
+    if (!finalCaption && finalMedia.length === 0 && !finalHasSpecialContent) {
+      return res.status(400).json({
+        code: 400,
+        message: "Bài viết phải có nội dung hoặc ít nhất 1 media",
+      });
+    }
+
     updateData.isEdited = true;
     updateData.editedAt = new Date();
 
     const updatedPost = await Post.findByIdAndUpdate(postId, updateData, {
       new: true,
+      runValidators: true,
     })
       .populate("author", "fullName username avatar isVerified")
+      .populate("mentions", "fullName username avatar isVerified")
       .populate("allowedUsers", "fullName username avatar isVerified");
+
     await updateLastAudienceSetting(
       user._id,
       updatedPost.visibility,
@@ -279,6 +589,7 @@ module.exports.editPost = async (req, res) => {
     });
   } catch (error) {
     console.error("editPost error:", error);
+
     return res.status(500).json({
       code: 500,
       message: "Lỗi server",
@@ -296,15 +607,22 @@ module.exports.getFeedPosts = async (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 10, 20);
 
     // 1. Lấy following
-    const currentUser = await User.findById(user._id).select("following");
+    const currentUser = await User.findById(user._id).select(
+      "following friendList",
+    );
+
     const followingIds = currentUser?.following || [];
+
+    const friendIds = (currentUser?.friendList || [])
+      .map((item) => item.user_id)
+      .filter(Boolean);
 
     // 2. Lấy hashtag sở thích của user
     const userInterestHashtags = await getUserInterestHashtags(user._id);
 
     // 3. Lấy bài của mình + following
     const followingPostsRaw = await Post.find({
-      author: { $in: [...followingIds, user._id] },
+      author: { $in: [...followingIds, ...friendIds, user._id] },
       status: "active",
     })
       .populate("author", "fullName username avatar isVerified")
@@ -316,7 +634,7 @@ module.exports.getFeedPosts = async (req, res) => {
 
     if (userInterestHashtags.length > 0) {
       interestPostsRaw = await Post.find({
-        author: { $nin: [...followingIds, user._id] },
+        author: { $nin: [...followingIds, ...friendIds, user._id] },
         status: "active",
         hashtags: { $in: userInterestHashtags },
       })
@@ -330,7 +648,7 @@ module.exports.getFeedPosts = async (req, res) => {
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
     const hotPostsRaw = await Post.find({
-      author: { $ne: user._id },
+      author: { $nin: [...followingIds, ...friendIds, user._id] },
       status: "active",
       createdAt: { $gte: sevenDaysAgo },
     })
@@ -373,8 +691,10 @@ module.exports.getFeedPosts = async (req, res) => {
     const uniquePosts = uniquePostsById(visiblePosts);
 
     // 9. Tính điểm
+    const sourceIds = [...followingIds, ...friendIds];
+
     const scoredPosts = uniquePosts.map((post) =>
-      calculatePostScore(post, user._id, followingIds, userInterestHashtags),
+      calculatePostScore(post, user._id, sourceIds, userInterestHashtags),
     );
 
     // 10. Sort theo score giảm dần
@@ -505,7 +825,6 @@ module.exports.detailPost = async (req, res) => {
         "fullName username avatar isVerified followers friendList",
       )
       .populate("mentions", "fullName username avatar isVerified")
-      .populate("taggedUsers.user", "fullName username avatar isVerified")
       .populate("allowedUsers", "fullName username avatar isVerified");
 
     if (!post) {

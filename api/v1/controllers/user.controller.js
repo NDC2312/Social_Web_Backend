@@ -3,12 +3,7 @@ const ForgetPassword = require("../models/forgetPassword.model");
 const sendMail = require("../../../helpers/sendMail");
 const md5 = require("md5");
 
-module.exports.index = async (req, res) => {
-  try {
-  } catch (error) {
-    res.json(error());
-  }
-};
+const { generateAccessToken } = require("../../../helpers/jwt.helper");
 
 function removeVietnameseTones(str = "") {
   return str
@@ -93,10 +88,16 @@ module.exports.register = async (req, res) => {
 
     await newUser.save();
 
+    const token = generateAccessToken(newUser);
+
+    const userResponse = newUser.toObject();
+    delete userResponse.password;
+
     return res.json({
       code: 200,
       message: "Tạo tài khoản thành công!",
-      user: newUser,
+      token,
+      user: userResponse,
     });
   } catch (error) {
     return res.json({
@@ -109,35 +110,48 @@ module.exports.register = async (req, res) => {
 // [POST] api/v1/user/login
 module.exports.login = async (req, res) => {
   try {
-    const email = req.body.email;
+    const email = req.body.email?.trim().toLowerCase();
     const password = req.body.password;
+
     const user = await User.findOne({
       email: email,
       deleted: false,
     });
+
     if (!user) {
-      res.json({
+      return res.json({
         code: 400,
         message: "Email này không tồn tại!",
       });
-      return;
     }
+
     if (md5(password) !== user.password) {
-      res.json({
+      return res.json({
         code: 400,
         message: "Mật khẩu không chính xác!",
       });
-      return;
     }
-    user.password = undefined;
-    res.json({
+
+    if (user.status !== "active") {
+      return res.json({
+        code: 403,
+        message: "Tài khoản đang bị khóa hoặc chưa hoạt động!",
+      });
+    }
+
+    const token = generateAccessToken(user);
+
+    const userResponse = user.toObject();
+    delete userResponse.password;
+
+    return res.json({
       code: 200,
       message: "Đăng nhập thành công!",
-      tokenUser: user.tokenUser,
-      user: user,
+      token,
+      user: userResponse,
     });
   } catch (error) {
-    res.json({
+    return res.json({
       code: 400,
       message: error.message,
     });
@@ -190,29 +204,42 @@ module.exports.forgetPassword = async (req, res) => {
 // [POST] api/v1/user/otpPassword
 module.exports.otpPassword = async (req, res) => {
   try {
-    const email = req.body.email;
+    const email = req.body.email?.trim().toLowerCase();
     const otp = req.body.otp;
+
     const result = await ForgetPassword.findOne({
       email: email,
       otp: otp,
     });
+
     if (!result) {
-      res.json({
+      return res.json({
         code: 400,
         message: "Mã OTP không hợp lệ!",
       });
-      return;
     }
+
     const user = await User.findOne({
       email: email,
+      deleted: false,
     });
-    res.json({
+
+    if (!user) {
+      return res.json({
+        code: 400,
+        message: "User không tồn tại!",
+      });
+    }
+
+    const token = generateAccessToken(user);
+
+    return res.json({
       code: 200,
       message: "Xác thực thành công!",
-      tokenUser: user.tokenUser,
+      token,
     });
   } catch (error) {
-    res.json({
+    return res.json({
       code: 400,
       message: error.message,
     });
@@ -222,63 +249,110 @@ module.exports.otpPassword = async (req, res) => {
 // [POST] api/v1/user/resetPassword
 module.exports.resetPassword = async (req, res) => {
   try {
-    const tokenUser = req.body.tokenUser;
     const password = req.body.password;
-    const user = await User.findOne({
-      tokenUser: tokenUser,
-    });
+    const user = req.user;
+
+    if (!user) {
+      return res.json({
+        code: 401,
+        message: "Vui lòng xác thực trước khi đổi mật khẩu",
+      });
+    }
+
     if (user.password === md5(password)) {
-      res.json({
+      return res.json({
         code: 400,
         message: "Không được đặt mật khẩu trùng với mật khẩu cũ",
       });
-      return;
     }
-    // console.log(user);
+
     await User.updateOne(
       {
-        tokenUser: tokenUser,
+        _id: user._id,
       },
       {
         password: md5(password),
+        $inc: { tokenVersion: 1 },
       },
     );
-    res.json({
+
+    return res.json({
       code: 200,
       message: "Đổi mật khẩu thành công",
     });
   } catch (error) {
-    res.json({
+    return res.json({
       code: 400,
       message: error.message,
     });
   }
 };
 
-// [GET] /api/v1/user/search?q=nam
+// [GET] /api/v1/user/search-user?keyword=nam&scope=mention
 module.exports.searchUsers = async (req, res) => {
   try {
-    const currentUserId = req.user._id;
-    const keyword = (req.query.q || "").trim();
+    const viewerId = req.user._id;
+    const keyword = req.query.keyword?.trim() || "";
+    const scope = req.query.scope || "all";
 
     if (!keyword) {
       return res.status(200).json({
         code: 200,
-        message: "Tìm kiếm người dùng thành công",
+        message: "Không có từ khóa",
         data: [],
       });
     }
 
-    const users = await User.find({
-      _id: { $ne: currentUserId },
+    const regex = new RegExp(keyword, "i");
+
+    const query = {
       deleted: false,
-      $or: [
-        { username: { $regex: keyword, $options: "i" } },
-        { fullName: { $regex: keyword, $options: "i" } },
-      ],
-    })
-      .select("_id fullName username avatar isVerified")
-      .limit(20);
+      status: "active",
+      _id: { $ne: viewerId },
+      $or: [{ fullName: regex }, { username: regex }, { email: regex }],
+    };
+
+    if (scope !== "all") {
+      const currentUser = await User.findById(viewerId).select(
+        "following followers friendList",
+      );
+
+      const followingIds = currentUser?.following || [];
+      const followerIds = currentUser?.followers || [];
+
+      const friendIds = (currentUser?.friendList || [])
+        .map((item) => item.user_id)
+        .filter(Boolean);
+
+      let scopeIds = [];
+
+      if (scope === "mention") {
+        scopeIds = [...friendIds, ...followingIds, ...followerIds];
+      }
+
+      if (scope === "friends") {
+        scopeIds = friendIds;
+      }
+
+      if (scope === "custom") {
+        scopeIds = [...friendIds, ...followingIds, ...followerIds];
+      }
+
+      if (scope === "message") {
+        scopeIds = [...friendIds, ...followingIds, ...followerIds];
+      }
+
+      const uniqueScopeIds = [...new Set(scopeIds.map((id) => id.toString()))];
+
+      query._id = {
+        $in: uniqueScopeIds,
+        $ne: viewerId,
+      };
+    }
+
+    const users = await User.find(query)
+      .select("fullName username avatar isVerified")
+      .limit(10);
 
     return res.status(200).json({
       code: 200,
@@ -287,6 +361,7 @@ module.exports.searchUsers = async (req, res) => {
     });
   } catch (error) {
     console.error("searchUsers error:", error);
+
     return res.status(500).json({
       code: 500,
       message: "Lỗi server",
