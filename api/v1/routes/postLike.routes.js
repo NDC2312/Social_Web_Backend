@@ -4,14 +4,14 @@ const router = express.Router();
 const userMiddleware = require("../middlewares/user.middleware.js");
 const controller = require("../controllers/postLike.controller.js");
 
-// LIKE / UNLIKE
+// POST /api/v1/post/toggle-like/:postId
 router.post(
   "/toggle-like/:postId",
   userMiddleware.requireUser,
   controller.toggleLike,
 );
 
-// LẤY DANH SÁCH NGƯỜI LIKE
+// GET /api/v1/post/likes/:postId
 router.get(
   "/likes/:postId",
   userMiddleware.requireUser,

@@ -5,6 +5,7 @@ const Like = require("../models/postLike.model");
 const userSelect =
   "_id fullName username avatar bio isVerified isPrivate postsCount followersCount followingCount followers following friendList requestFriends acceptFriends pinnedPosts";
 const uploadStreamToCloudinary = require("../../../helpers/cloudinary.helper");
+const { canViewPost } = require("../../../helpers/postVisibility.helper");
 
 const getRelation = (currentUser, targetUser) => {
   const currentUserId = currentUser?._id?.toString();
@@ -167,6 +168,7 @@ module.exports.getProfileByUserId = async (req, res) => {
 module.exports.getUserPostGrid = async (req, res) => {
   try {
     const { userId } = req.params;
+    const viewerId = req.user._id;
     const limit = Math.min(Number(req.query.limit) || 30, 50);
     const cursor = req.query.cursor;
 
@@ -177,28 +179,50 @@ module.exports.getUserPostGrid = async (req, res) => {
       });
     }
 
+    const author = await User.findOne({
+      _id: userId,
+      deleted: false,
+      status: "active",
+    }).select("followers friendList");
+
+    if (!author) {
+      return res.status(404).json({
+        code: 404,
+        message: "Không tìm thấy người dùng",
+      });
+    }
+
     const filter = {
       author: userId,
       status: "active",
-      visibility: "public",
     };
 
     if (cursor) {
       filter.createdAt = { $lt: new Date(cursor) };
     }
 
+    // Lấy nhiều hơn limit một chút vì còn lọc quyền riêng tư sau
     const posts = await Post.find(filter)
       .sort({ createdAt: -1 })
-      .limit(limit)
-      .select("_id caption media likesCount commentsCount createdAt");
+      .limit(limit * 3)
+      .select(
+        "_id author caption media likesCount commentsCount visibility allowedUsers createdAt",
+      );
 
-    const data = posts.map((post) => ({
+    const visiblePosts = posts
+      .filter((post) => canViewPost(post, viewerId, author))
+      .slice(0, limit);
+
+    const data = visiblePosts.map((post) => ({
       _id: post._id,
+      author: post.author,
       caption: post.caption || "",
+      media: post.media || [],
       firstMedia: post.media?.[0] || null,
       mediaCount: post.media?.length || 0,
       likesCount: post.likesCount,
       commentsCount: post.commentsCount,
+      visibility: post.visibility,
       createdAt: post.createdAt,
     }));
 
@@ -206,8 +230,11 @@ module.exports.getUserPostGrid = async (req, res) => {
       code: 200,
       message: "Lấy grid bài viết thành công",
       data,
-      nextCursor: posts.length > 0 ? posts[posts.length - 1].createdAt : null,
-      hasMore: posts.length === limit,
+      nextCursor:
+        visiblePosts.length > 0
+          ? visiblePosts[visiblePosts.length - 1].createdAt
+          : null,
+      hasMore: posts.length > visiblePosts.length,
     });
   } catch (error) {
     console.error("getUserPostGrid error:", error);
@@ -223,6 +250,7 @@ module.exports.getUserPostGrid = async (req, res) => {
 module.exports.getUserPostFeed = async (req, res) => {
   try {
     const { userId } = req.params;
+    const viewerId = req.user._id;
     const limit = Math.min(Number(req.query.limit) || 10, 20);
     const cursor = req.query.cursor;
 
@@ -233,10 +261,22 @@ module.exports.getUserPostFeed = async (req, res) => {
       });
     }
 
+    const author = await User.findOne({
+      _id: userId,
+      deleted: false,
+      status: "active",
+    }).select("followers friendList");
+
+    if (!author) {
+      return res.status(404).json({
+        code: 404,
+        message: "Không tìm thấy người dùng",
+      });
+    }
+
     const filter = {
       author: userId,
       status: "active",
-      visibility: "public",
     };
 
     if (cursor) {
@@ -245,23 +285,28 @@ module.exports.getUserPostFeed = async (req, res) => {
 
     const posts = await Post.find(filter)
       .sort({ createdAt: -1 })
-      .limit(limit)
+      .limit(limit * 3)
       .populate("author", "_id fullName username avatar isVerified")
       .populate("mentions", "_id fullName username avatar")
+      .populate("allowedUsers", "_id fullName username avatar")
       .select(
-        "_id author caption media location hashtags mentions likes likesCount commentsCount savesCount sharesCount allowComments hideLikeCount hideShare visibility isEdited editedAt createdAt updatedAt",
+        "_id author caption media location hashtags mentions likesCount commentsCount savesCount sharesCount allowComments hideLikeCount hideShare visibility allowedUsers isEdited editedAt createdAt updatedAt",
       );
 
-    const postIds = posts.map((post) => post._id);
+    const visiblePosts = posts
+      .filter((post) => canViewPost(post, viewerId, author))
+      .slice(0, limit);
+
+    const postIds = visiblePosts.map((post) => post._id);
 
     const likedPosts = await Like.find({
-      user: req.user._id,
+      user: viewerId,
       post: { $in: postIds },
     }).select("post");
 
     const likedSet = new Set(likedPosts.map((item) => item.post.toString()));
 
-    const data = posts.map((post) => {
+    const data = visiblePosts.map((post) => {
       const obj = post.toObject();
 
       return {
@@ -269,12 +314,16 @@ module.exports.getUserPostFeed = async (req, res) => {
         isLiked: likedSet.has(post._id.toString()),
       };
     });
+
     return res.status(200).json({
       code: 200,
       message: "Lấy feed bài viết profile thành công",
       data,
-      nextCursor: posts.length > 0 ? posts[posts.length - 1].createdAt : null,
-      hasMore: posts.length === limit,
+      nextCursor:
+        visiblePosts.length > 0
+          ? visiblePosts[visiblePosts.length - 1].createdAt
+          : null,
+      hasMore: posts.length > visiblePosts.length,
     });
   } catch (error) {
     console.error("getUserPostFeed error:", error);

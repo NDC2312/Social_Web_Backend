@@ -1,4 +1,4 @@
-const usersSocket = require("./users.socket");
+// const usersSocket = require("./users.socket");
 const chatSocket = require("./chat.socket");
 const postCommentSocket = require("./postComment.socket");
 const socketMiddleware = require("../middlewares/socket.middleware");
@@ -40,10 +40,10 @@ module.exports = () => {
           isOnline: true,
         });
 
-        console.log("📡 EMIT SERVER_USER_ONLINE:", userId);
+        console.log("EMIT SERVER_USER_ONLINE:", userId);
       }
 
-      usersSocket(socket);
+      // usersSocket(socket);
       chatSocket(socket);
       postCommentSocket(socket);
 

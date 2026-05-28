@@ -355,32 +355,53 @@ module.exports.acceptRequest = async (req, res) => {
       });
     }
 
+    const friendKey = [senderUser._id.toString(), myUser._id.toString()]
+      .sort()
+      .join("_");
+
     let roomChat = await RoomChat.findOne({
       typeRoom: "friend",
+      friendKey,
       deleted: false,
-      "users.user_id": {
-        $all: [senderUser._id, myUser._id],
-      },
     });
 
     if (!roomChat) {
-      roomChat = await RoomChat.create({
-        title: "",
-        avatar: "",
-        typeRoom: "friend",
-        status: "active",
-        theme: "default",
-        users: [
-          {
-            user_id: senderUser._id,
-            role: "member",
-          },
-          {
-            user_id: myUser._id,
-            role: "member",
-          },
-        ],
-      });
+      try {
+        roomChat = await RoomChat.create({
+          title: "",
+          avatar: "",
+          typeRoom: "friend",
+          createdBy: myUser._id,
+          friendKey,
+          status: "active",
+          users: [
+            {
+              user_id: senderUser._id,
+              role: "member",
+              joinedAt: new Date(),
+              isActive: true,
+              unreadCount: 0,
+            },
+            {
+              user_id: myUser._id,
+              role: "member",
+              joinedAt: new Date(),
+              isActive: true,
+              unreadCount: 0,
+            },
+          ],
+        });
+      } catch (error) {
+        if (error.code === 11000) {
+          roomChat = await RoomChat.findOne({
+            typeRoom: "friend",
+            friendKey,
+            deleted: false,
+          });
+        } else {
+          throw error;
+        }
+      }
     }
 
     await User.updateOne(

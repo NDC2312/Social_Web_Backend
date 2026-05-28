@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const generate = require("../../../helpers/generate.helper");
 
 const userSchema = new mongoose.Schema(
   {
@@ -22,9 +21,9 @@ const userSchema = new mongoose.Schema(
       required: true,
     },
 
-    tokenUser: {
-      type: String,
-      default: () => generate.generateString(20),
+    tokenVersion: {
+      type: Number,
+      default: 0,
     },
 
     avatar: {
@@ -66,9 +65,11 @@ const userSchema = new mongoose.Schema(
         room_chat_id: { type: mongoose.Schema.Types.ObjectId, ref: "RoomChat" },
       },
     ],
+
     followers: [{ type: mongoose.Schema.Types.ObjectId, ref: "user" }],
 
     following: [{ type: mongoose.Schema.Types.ObjectId, ref: "user" }],
+
     deleted: {
       type: Boolean,
       default: false,
@@ -87,6 +88,90 @@ const userSchema = new mongoose.Schema(
       default: "",
       maxlength: 150,
     },
+
+    headline: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 120,
+    },
+
+    fieldOfStudy: {
+      type: String,
+      enum: [
+        "technology",
+        "finance_banking",
+        "marketing",
+        "design",
+        "business",
+        "language",
+        "education",
+        "science",
+        "startup",
+        "art",
+        "music",
+        "health",
+        "other",
+      ],
+      default: "other",
+    },
+
+    skills: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+
+    interests: [
+      {
+        type: String,
+        enum: [
+          "technology",
+          "finance_banking",
+          "marketing",
+          "design",
+          "business",
+          "language",
+          "education",
+          "science",
+          "startup",
+          "art",
+          "music",
+          "health",
+          "other",
+        ],
+      },
+    ],
+
+    portfolioLinks: [
+      {
+        title: {
+          type: String,
+          default: "",
+          trim: true,
+        },
+        url: {
+          type: String,
+          default: "",
+          trim: true,
+        },
+        type: {
+          type: String,
+          enum: [
+            "github",
+            "linkedin",
+            "behance",
+            "figma",
+            "portfolio",
+            "website",
+            "facebook",
+            "other",
+          ],
+          default: "other",
+        },
+      },
+    ],
 
     postsCount: {
       type: Number,
@@ -107,17 +192,20 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
     lastSelectedAudience: [
       {
         type: mongoose.Schema.Types.ObjectId,
         ref: "user",
       },
     ],
+
     lastAudienceSetting: {
       type: String,
       enum: ["public", "followers", "friends", "private", "custom"],
       default: "public",
     },
+
     pinnedPosts: [
       {
         post: {
@@ -137,4 +225,5 @@ const userSchema = new mongoose.Schema(
 );
 
 const User = mongoose.model("user", userSchema, "users");
+
 module.exports = User;
